@@ -106,6 +106,7 @@
   .page::before{content:"";position:absolute;left:0;top:26px;bottom:26px;width:10px;background:repeating-linear-gradient(to bottom,#0c1022 0 34px,transparent 34px 60px);border-radius:6px 0 0 6px;opacity:.7}
   .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding-left:10px}
   .grid.c2{grid-template-columns:repeat(2,1fr);max-width:760px}
+  .grid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}   /* fichário 3x3 fiel em qualquer tela (aba Morpeko) */
   .slot.spacer{visibility:hidden}
   .slot{background:var(--pocket);border:1px solid var(--pocket-edge);border-radius:var(--r);padding:8px 8px 10px;box-shadow:inset 0 2px 10px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:6px;position:relative}
   .slot .img{aspect-ratio:350/489;border-radius:7px;overflow:hidden;background:#0a0e1d;cursor:pointer;position:relative}
@@ -193,6 +194,8 @@
     #printArea .pcard{width:63mm;height:88mm;border:0.3mm dashed #999;border-radius:2.5mm;overflow:hidden;position:relative;break-inside:avoid;background:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     #printArea .pcard img{width:63mm;height:88mm;object-fit:cover;display:block}
     #printArea .ptag{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);color:#ffd75a;font-weight:800;font-size:9pt;text-align:center;padding:1.5mm 0;letter-spacing:.05em;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #printArea .ptag.pblank{background:#fff;color:#222;border-top:0.3mm solid #999;padding-top:6mm}
+    #printArea .ptag.pblank span{color:#555}
     #printArea .ptag span{color:#eee;font-weight:600;font-size:7pt;display:block;letter-spacing:0}
     #printArea .pverso{width:63mm;height:88mm;border:0.3mm dashed #999;border-radius:2.5mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:9pt;padding:4mm;box-sizing:border-box;break-inside:avoid}
     #printArea .pverso b{font-size:11pt;display:block;margin-bottom:2mm}
@@ -372,6 +375,7 @@
 <script src="data/historico-precos-MEG.js"></script>
 <script src="data/historico-precos-30C.js"></script>
 <script src="data/historico-precos-DEL.js"></script>
+<script src="data/historico-precos-MOR.js"></script>
 <!-- Deck Certo: série automática (estimativa), separada da Liga -->
 <script src="data/historico-precos-deckcerto-CRI.js"></script>
 <script src="data/historico-precos-deckcerto-PRE.js"></script>
@@ -589,8 +593,15 @@ const addDays = (d,k)=>{ const x=new Date(d+"T12:00:00"); x.setDate(x.getDate()+
 function loadSet(id){
   setId=id; SET=SETS[id]; H=window["HISTORICO_"+id]||null; HD=window["HISTORICO_DC_"+id]||null;
   const tb=pad3(SET.totalBase);
-  CARDS = SET.cartas.map(([n,nome,r,tipo,cat,preco,numLabel,imgFile])=>({n,nome,r,tipo,cat,preco,num: numLabel||(pad3(n)+"/"+tb), imgFile}))
-    .concat((SET.promos||[]).map(([n,nome,tipo,origem,imgFile])=>({n:1000+n, pn:n, promo:true, nome, r:"PROMO", tipo, cat:"Pokémon", preco:null, origem, imgFile, num:"PROMO "+pad3(n)})));
+  const pkm = SET.jogo!=="lorcana";   // nomes no formato da Liga: "Nome (número/total)"; promo: "Nome (número/∞)"; aba Morpeko: nome exato da Liga (9ª coluna)
+  CARDS = SET.cartas.map(([n,nome,r,tipo,cat,preco,numLabel,imgFile,ligaNome])=>{ const c={n,nome,r,tipo,cat,preco,num: numLabel||(pad3(n)+"/"+tb), imgFile};
+      if(!pkm) return c;
+      c.nomeBase=nome;
+      if(ligaNome){ c.nome=ligaNome; c.ligaExato=true; const m=/\((SWSH\d+)\/71\)$/.exec(ligaNome); if(m){ c.ligaEd="SSPR"; c.ligaNum=m[1]; } }
+      else if(r==="PROMO" && numLabel){ const pnum=numLabel.split("·").pop().trim().replace(/^SVP\s*/,"").split("/")[0]; c.nome=nome+" ("+pnum+"/∞)"; c.ligaExato=true; }
+      else { const m=/^(\S+\/\S+)/.exec(c.num); c.nome=nome+" ("+(m?m[1]:c.num)+")"; }
+      return c; })
+    .concat((SET.promos||[]).map(([n,nome,tipo,origem,imgFile])=>({n:1000+n, pn:n, promo:true, nome: nome+" ("+pad3(n)+"/∞)", nomeBase:nome, r:"PROMO", tipo, cat:"Pokémon", preco:null, origem, imgFile, num:"PROMO "+pad3(n)})));
   if(H){ CARDS.forEach(c=>{ const s=serie(c.n); if(s.length) c.preco=s[s.length-1][1]; }); SET.precosAtualizadosEm=fmtD(H.atualizadoAt||H.atualizadoEm); }
   allDates = H? [...new Set(Object.values(H.cartas).flatMap(c=>Object.keys(c.serie)))].sort() : [];
   document.getElementById("setTitle").textContent=`${SET.nome} · ${SET.codigo} · ${SET.idioma}`;
@@ -602,13 +613,13 @@ function slotsFor(mode){
   for(const c of CARDS){ for(const v of versoesDe(c)){ if(mode==="base" && v!=="N" && v!=="H") continue; out.push({...c, v, key:c.n+":"+v, preco: (v==="N"||v==="H")? c.preco : null}); } }
   return out;
 }
-const imgLocal = c=> (c.promo? SET.imgPromoLocal.replace("{n}",pad3(c.pn)) : SET.imgLocal.replace("{n}",pad3(c.n))).replace("{slug}",slug(c.nome)).replace("{file}",c.imgFile||"");
+const imgLocal = c=> (c.promo? SET.imgPromoLocal.replace("{n}",pad3(c.pn)) : SET.imgLocal.replace("{n}",pad3(c.n))).replace("{slug}",slug(c.nomeBase||c.nome)).replace("{file}",c.imgFile||"");
 const imgRemote= c=> { if(!c.promo && c.imgFile && window["IMG_"+SET.id] && window["IMG_"+SET.id][c.imgFile]) return window["IMG_"+SET.id][c.imgFile];
   if(c.promo && window.IMG_PROMOS && IMG_PROMOS[SET.id] && IMG_PROMOS[SET.id][pad3(c.pn)]) return IMG_PROMOS[SET.id][pad3(c.pn)];   // promos em PT-BR (data/imagens-promos.js)
   const u= c.promo? SET.imgPromoRemota : SET.imgRemota; return u? u.replace("{n}",pad3(c.promo?c.pn:c.n)) : ""; };
 const brl = v=> v==null? "—" : v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-const ligaUrl = c=>"https://www.ligapokemon.com.br/?view=cards/search&card="+encodeURIComponent(c.promo? c.nome+" promo" : c.nome+" ed="+SET.id);
-const cartinhaUrl = c=> c.promo? (CARTINHA_PROMO[setId]? "https://cartinha.gg/cards/"+CARTINHA_PROMO[setId]+"-"+pad3(c.pn) : "https://cartinha.gg/search?q="+encodeURIComponent(c.nome)+"&game=pokemon") : (c.n<200? "https://cartinha.gg/cards/"+(SET.cartinhaSet||SET.codigo.toLowerCase())+"-"+pad3(c.n) : "https://cartinha.gg/search?q="+encodeURIComponent(c.nome)+"&game=pokemon");
+const ligaUrl = c=> c.ligaEd? "https://www.ligapokemon.com.br/?view=cards/card&card="+encodeURIComponent(c.nome)+"&ed="+c.ligaEd+"&num="+c.ligaNum : "https://www.ligapokemon.com.br/?view=cards/search&card="+encodeURIComponent((c.promo||c.ligaExato)? c.nome : (c.nomeBase||c.nome)+" ed="+SET.id);
+const cartinhaUrl = c=> c.promo? (CARTINHA_PROMO[setId]? "https://cartinha.gg/cards/"+CARTINHA_PROMO[setId]+"-"+pad3(c.pn) : "https://cartinha.gg/search?q="+encodeURIComponent(c.nomeBase||c.nome)+"&game=pokemon") : (c.n<200? "https://cartinha.gg/cards/"+(SET.cartinhaSet||SET.codigo.toLowerCase())+"-"+pad3(c.n) : "https://cartinha.gg/search?q="+encodeURIComponent(c.nomeBase||c.nome)+"&game=pokemon");
 function exemploDe(k){ const ex=(EXEMPLOS[setId]||{})[k]; const c= ex? CARDS.find(x=>x.n===ex) : null; return c || CARDS.find(x=>x.r===k); }
 
 /* ===================== histórico de preços ===================== */
@@ -704,11 +715,19 @@ function renderGrid(){
   if(!filtered.length){ g.innerHTML=`<div class="noresult" style="grid-column:1/-1">Nenhuma carta com esses filtros. Limpe a busca ou troque o filtro.</div>`; return; }
   const dividers = sort.value==="num" && !q.value.trim() && !fRar.value && !fStat.value && !pMin.value && !pMax.value;
   const frag=document.createDocumentFragment();
-  const cols=SET.colunas||3, perPage=cols*3; g.classList.toggle("c2",cols===2); let pos=0;
-  filtered.forEach((s,i)=>{
-    if(dividers && /\(1\/4\)/.test(s.nome)){ while(pos%cols!==0 || (pos%perPage)+2*cols>perPage){ if(pos%perPage===0){ const h=document.createElement("div"); h.className="pgdiv"; h.textContent=`Página ${pos/perPage+1} do fichário`; frag.appendChild(h); } const sp=document.createElement("div"); sp.className="slot spacer"; frag.appendChild(sp); pos++; } }
+  const cols=SET.colunas||3, perPage=cols*3; g.classList.toggle("c2",cols===2); g.classList.toggle("c3",!!SET.fichario3x3);
+  // Ordem dos bolsos: as 4 peças de um quadro (V-UNION, "(1/4)" a "(4/4)") ocupam um bloco 2x2 na mesma página; as cartas seguintes preenchem os bolsos livres, sem deixar buracos.
+  let seq=filtered;
+  if(dividers){ const occ=[]; const livre=()=>{ let p=0; while(occ[p]!==undefined) p++; return p; };
+    for(let i=0;i<filtered.length;){ const s=filtered[i];
+      if(/\(1\/4\)/.test(s.nomeBase||s.nome) && i+3<filtered.length){ let q=livre();
+        while(!(q%cols<=cols-2 && Math.floor((q%perPage)/cols)<=1 && [q,q+1,q+cols,q+cols+1].every(x=>occ[x]===undefined))) q++;
+        occ[q]=filtered[i]; occ[q+1]=filtered[i+1]; occ[q+cols]=filtered[i+2]; occ[q+cols+1]=filtered[i+3]; i+=4; }
+      else { occ[livre()]=s; i++; } }
+    seq=Array.from(occ, x=>x||null); }
+  seq.forEach((s,pos)=>{
     if(dividers && pos%perPage===0){ const h=document.createElement("div"); h.className="pgdiv"; h.textContent=`Página ${pos/perPage+1} do fichário`; frag.appendChild(h); }
-    pos++;
+    if(!s){ const sp=document.createElement("div"); sp.className="slot spacer"; frag.appendChild(sp); return; }
     const has=!!cur().owned[s.key];
     const el=document.createElement("div");
     el.className="slot"+(has?"":" miss");
@@ -883,6 +902,7 @@ async function atualizarPrecos(){
       <li><b>Só na primeira vez</b> (ou quando o fichário pedir para trocar — <b>favorito atualizado em 07/11/2026 para o Reinado Delta: arraste de novo</b>): arraste este botão para a barra de favoritos do Chrome → <a href="${bm}" draggable="true" onclick="return false" style="display:inline-block;padding:6px 10px;border:1px solid var(--ink-soft);border-radius:8px;background:var(--paper);font-weight:800;text-decoration:none;cursor:grab">📥 Enviar preços ao fichário</a> <small>(se a barra não aparece: Ctrl+Shift+B)</small></li>
       <li><a href="${ligaUrl}" target="_blank" rel="noopener"><b>Abrir ${SET.nome} na LigaPokémon ↗</b></a> — espere a lista de cartas carregar.</li>
       <li>Na página da Liga, clique no favorito <b>Enviar preços ao fichário</b>. Ele grava aqui e mostra o resumo. Repita para os outros sets (troque de aba no fichário e abra este painel de novo).</li>
+      ${setId==="30C"?`<li><b>Coleção Clássica (30 cartas, edição separada na Liga):</b> <a href="https://www.ligapokemon.com.br/?view=cards/search&card=${encodeURIComponent("edid=805 ed=30C-C")}" target="_blank" rel="noopener"><b>Abrir as Cartas Clássicas na LigaPokémon ↗</b></a> e clicar no mesmo favorito. O fichário reconhece a edição e grava nas cartas clássicas desta aba; o resumo aparece no aviso do favorito (a data de "última coleta" acima continua sendo a do set numerado).</li>`:""}
     </ol>
     <div id="pstat" style="padding:8px 10px;border-radius:8px;background:var(--paper);font-size:13px">Aguardando o envio de ${SET.nome}…</div>
     <details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px">Se o envio direto não funcionar: colar aqui</summary>
@@ -1036,7 +1056,29 @@ $("#panel").addEventListener("submit",e=>{ if(e.target.id!=="cfForm") return; e.
 });
 
 /* ===================== imprimir placeholder (cofre) ===================== */
+const LOCAIS_IMP={cofre:{tag:"NO COFRE",verso:"Original guardada na caixa vedada<br>sleeve dupla + toploader"},slab:{tag:"NO SLAB",verso:"Original graduada<br>guardada no slab"},colecao:{tag:"NA COLEÇÃO",verso:"Original guardada<br>no fichário da coleção"},branco:{tag:"",verso:"Onde está a original:<br><br>______________________"}};
 function imprimirPlaceholder(){
+  const esc=t=>String(t??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+  let ult="cofre", txt=""; try{ ult=localStorage.getItem("fichario_imp_local")||"cofre"; txt=localStorage.getItem("fichario_imp_txt")||""; }catch(e){}
+  const old=document.getElementById("impDlg"); if(old) old.remove();
+  const d=document.createElement("div"); d.id="impDlg";
+  d.style.cssText="position:fixed;inset:0;background:rgba(8,10,22,.75);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px";
+  const op=(v,l)=>`<label style="display:flex;gap:8px;align-items:center;padding:6px 0;cursor:pointer"><input type="radio" name="impLoc" value="${v}" ${ult===v?"checked":""}> ${l}</label>`;
+  d.innerHTML=`<div style="background:#1b2140;color:#e8ecff;border-radius:12px;padding:18px;max-width:340px;width:100%;font-family:inherit">
+    <h3 style="margin:0 0 10px;font-size:16px">Etiqueta do placeholder</h3>
+    ${op("cofre","No cofre")}${op("slab","No slab")}${op("colecao","Na coleção")}${op("outro","Outro texto:")}
+    <input id="impTxt" type="text" maxlength="24" placeholder="ex.: NA PASTA AZUL" value="${esc(txt)}" style="width:100%;box-sizing:border-box;margin:2px 0 6px;padding:7px;border-radius:6px;border:1px solid #4a5590;background:#0f1430;color:#fff">
+    ${op("branco","Em branco (escrevo à mão)")}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" id="impCancel" class="lk">Cancelar</button><button type="button" id="impOk" class="lk lk-print">Imprimir</button></div></div>`;
+  document.body.appendChild(d);
+  const ti=d.querySelector("#impTxt"); ti.onfocus=()=>{ d.querySelector('input[value="outro"]').checked=true; };
+  d.querySelector("#impCancel").onclick=()=>d.remove();
+  d.onclick=e=>{ if(e.target===d) d.remove(); };
+  d.querySelector("#impOk").onclick=()=>{ const v=(d.querySelector('input[name="impLoc"]:checked')||{}).value||"cofre"; const t=ti.value.trim();
+    try{ localStorage.setItem("fichario_imp_local",v); localStorage.setItem("fichario_imp_txt",t); }catch(e){}
+    d.remove(); const L= v==="outro" ? {tag:(t||"NO COFRE").toUpperCase(), verso:"Original guardada:<br>"+esc(t)} : LOCAIS_IMP[v]; imprimirPlaceholderCom(L); };
+}
+function imprimirPlaceholderCom(L){
   const c=panelCard && CARDS.find(x=>x.n===panelCard.n); if(!c) return;
   const im=document.querySelector("#panel .body img");
   let src=(im && im.naturalWidth && (im.currentSrc||im.src)) || imgRemote(c) || imgLocal(c);
@@ -1046,8 +1088,8 @@ function imprimirPlaceholder(){
   const old=document.getElementById("printArea"); if(old) old.remove();
   const a=document.createElement("div"); a.id="printArea";
   a.innerHTML=`<div class="pgrid">
-    <div class="pcard"><img src="${esc(src)}" alt="${esc(c.nome)}"><div class="ptag">NO COFRE<span>${esc(c.nome)} · ${esc(c.num)} · ${esc(SET.nome)}</span></div></div>
-    <div class="pverso"><b>${esc(c.nome)}</b>${esc(c.num)} · ${esc(SET.nome)}${SET.codigo?" ("+esc(SET.codigo)+")":""}<br>${esc(R.nome)}<small>Original guardada na caixa vedada<br>sleeve dupla + toploader</small></div>
+    <div class="pcard"><img src="${esc(src)}" alt="${esc(c.nome)}"><div class="ptag${L.tag?"":" pblank"}">${L.tag?esc(L.tag):"&nbsp;"}<span>${esc(c.nome)} · ${esc(c.num)} · ${esc(SET.nome)}</span></div></div>
+    <div class="pverso"><b>${esc(c.nome)}</b>${esc(c.num)} · ${esc(SET.nome)}${SET.codigo?" ("+esc(SET.codigo)+")":""}<br>${esc(R.nome)}<small>${L.verso}</small></div>
   </div>`;
   document.body.appendChild(a); document.body.classList.add("printing");
   const fim=()=>{ document.body.classList.remove("printing"); window.removeEventListener("afterprint",fim); };
@@ -1058,7 +1100,7 @@ function imprimirPlaceholder(){
 }
 
 /* ===================== sincronização GitHub ===================== */
-const APP_VERSION="2026-11-07c";
+const APP_VERSION="2026-11-25a";
 const GH_KEY="fichario_gh", GH_LAST="fichario_gh_last";
 let gh=(()=>{ try{ return JSON.parse(localStorage.getItem(GH_KEY)||"null"); }catch{ return null; } })() || {token:"", repo:"helioms26/fichario-dados", file:"colecao.json"};
 let ghSha=null, ghStatus=(gh.token?"idle":"off"), ghErro="", ghBusy=false, ghTimer=null; window.dirtyGh=false; let ghLastSync=+localStorage.getItem(GH_LAST)||0;

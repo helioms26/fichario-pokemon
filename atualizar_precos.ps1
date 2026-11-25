@@ -2,6 +2,7 @@
 # Uso: atualizar_precos.ps1 [-Set CRI|PRE|ALL]   (padrão ALL)
 # Grava data\historico-precos-<SET>.json (fonte da verdade) e .js (lido pelo fichário).
 #   serie = menor preço (piso) por data · med / max = preço médio e maior anunciado por data.
+# 30C: a Coleção Clássica (Liga edid=805 ed=30C-C) é enviada como -Set 30C; o script reconhece a edição e grava nas chaves 358–387. atualizadoEm continua sendo a data da coleta do set numerado.
 # Pontos antigos nunca são apagados. O histórico anterior a 18/09/2026 veio do Deck Certo, que acompanhava o piso da Liga.
 param([string]$Set = "ALL", [string]$Entrada = "")
 # -Entrada <arquivo.json>: usa o array "cardsjson" copiado da página da Liga aberta pelo usuário (via favorito "Enviar preços ao fichário"),
@@ -35,11 +36,19 @@ foreach ($id in $lista) {
     $arr = $m.Groups[1].Value | ConvertFrom-Json
   }
   if (-not ($arr -is [array]) -or -not $arr[0].PSObject.Properties["sN"] -or -not $arr[0].PSObject.Properties["p1a"]) { throw "[$id] os dados não têm o formato esperado da Liga (sN/p1a)." }
-  if ($arr.Count -lt 100) { throw "[$id] só vieram $($arr.Count) cartas." }
+  # Colecao Classica dos 30 Anos: na Liga e uma edicao separada (edid=805 ed=30C-C, 30 cartas). Chega como set 30C e e reconhecida pelo campo sSigla;
+  # os precos sao gravados nas chaves internas 358-387 do fichario (data\celebracao-30-anos.js), sem mexer nas 158 cartas numeradas.
+  $classicas = ($id -eq "30C" -and $arr[0].PSObject.Properties["sSigla"] -and ([string]$arr[0].sSigla) -eq "30C-C")
+  $mapaCC = @{ "004"="358"; "005"="359"; "011"="360"; "011b"="361"; "018"="362"; "019"="363"; "025"="364"; "033"="365"; "041"="366"; "043"="367"; "047"="368"; "050"="369"; "057"="370"; "058"="371"; "069"="372"; "085"="373"; "089"="374"; "094"="375"; "099"="376"; "100"="377"; "101"="378"; "106"="379"; "106b"="380"; "106c"="381"; "108"="382"; "114"="383"; "123"="384"; "138"="385"; "149"="386"; "203"="387" }
+  if ($classicas) {
+    if ($arr.Count -lt 25) { throw "[$id] Colecao Classica: so vieram $($arr.Count) cartas." }
+    foreach ($c in $arr) { if (-not $mapaCC.ContainsKey([string]$c.sN)) { throw "[$id] Colecao Classica: carta sem correspondencia no fichario: $($c.sN) $($c.nPT). Avise o Claude." } }
+  } elseif ($arr.Count -lt 100) { throw "[$id] só vieram $($arr.Count) cartas." }
   $jsonPath = Join-Path $base "data\historico-precos-$id.json"; $jsPath = Join-Path $base "data\historico-precos-$id.js"
-  $hist = [ordered]@{}; $origem = $null
+  $hist = [ordered]@{}; $origem = $null; $coletaAnterior = $null
   if (Test-Path $jsonPath) {
     $old = Get-Content $jsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($old.PSObject.Properties["atualizadoEm"]) { $coletaAnterior = $old.atualizadoEm }
     if ($old.PSObject.Properties["origemAnterior"]) { $origem = $old.origemAnterior } elseif ($old.fonte -match "Deck Certo") { $origem = "Deck Certo (piso de mercado) até $hoje" }
     foreach ($p in $old.cartas.PSObject.Properties) {
       $serie=[ordered]@{}; foreach ($q in $p.Value.serie.PSObject.Properties) { $serie[$q.Name]=[double]$q.Value }
@@ -50,13 +59,13 @@ foreach ($id in $lista) {
   }
   $novos=0
   foreach ($c in $arr) {
-    $key = $c.sN; $nome = [System.Net.WebUtility]::HtmlDecode($c.nPT); $mn=[double]$c.p1a; $md=[double]$c.p1b; $mx=[double]$c.p1c
+    $key = if ($classicas) { $mapaCC[[string]$c.sN] } else { $c.sN }; $nome = [System.Net.WebUtility]::HtmlDecode($c.nPT); $mn=[double]$c.p1a; $md=[double]$c.p1b; $mx=[double]$c.p1c
     if (-not $hist.Contains($key)) { $hist[$key]=[ordered]@{ nome=$nome; serie=[ordered]@{}; med=[ordered]@{}; max=[ordered]@{} } }
-    $hist[$key].nome=$nome
+    if (-not $classicas) { $hist[$key].nome=$nome }   # nas classicas fica o nome que o fichario ja usa
     if (-not $hist[$key].serie.Contains($hoje)) { $novos++ }
     $hist[$key].serie[$hoje]=$mn; $hist[$key].med[$hoje]=$md; $hist[$key].max[$hoje]=$mx
   }
-  $out=[ordered]@{ fonte="LigaPokémon (menor preço anunciado; médio e maior no detalhe)"; set=$id; atualizadoEm=$hoje; origemAnterior=$origem; cartas=[ordered]@{} }
+  $out=[ordered]@{ fonte="LigaPokémon (menor preço anunciado; médio e maior no detalhe)"; set=$id; atualizadoEm=$(if ($classicas -and $coletaAnterior) { $coletaAnterior } else { $hoje }); origemAnterior=$origem; cartas=[ordered]@{} }
   foreach ($k in ($hist.Keys | Sort-Object)) { $s=[ordered]@{}; foreach ($d in ($hist[$k].serie.Keys | Sort-Object)) { $s[$d]=$hist[$k].serie[$d] }
     $md=[ordered]@{}; foreach ($d in ($hist[$k].med.Keys | Sort-Object)) { $md[$d]=$hist[$k].med[$d] }
     $mx=[ordered]@{}; foreach ($d in ($hist[$k].max.Keys | Sort-Object)) { $mx[$d]=$hist[$k].max[$d] }
@@ -68,7 +77,7 @@ foreach ($id in $lista) {
   $lim=(Get-Date).AddDays(-15).ToString("yyyy-MM-dd"); $mov=@()
   foreach ($k in $out.cartas.Keys) { $s=$out.cartas[$k].serie; $ds=@($s.Keys); $ant=$null; foreach ($d in $ds) { if ($d -le $lim) { $ant=$s[$d] } }; if ($null -eq $ant) { $ant=$s[$ds[0]] }; $atual=$s[$ds[-1]]
     if ($ant -ge 2 -and $atual -gt 0) { $mov += [pscustomobject]@{ n=$k; nome=$out.cartas[$k].nome; de=$ant; para=$atual; var=[math]::Round(100*($atual-$ant)/$ant,1) } } }
-  Write-Host "[$id] Liga: $($arr.Count) cartas lidas; $novos pontos novos; histórico de $(@($out.cartas[$out.cartas.Keys[0]].serie.Keys)[0]) a $hoje"
+  Write-Host "[$id]$(if ($classicas) { ' Colecao Classica -' }) Liga: $($arr.Count) cartas lidas; $novos pontos novos; histórico de $(@($out.cartas[$out.cartas.Keys[0]].serie.Keys)[0]) a $hoje"
   Write-Host "[$id] Mais valorizadas (15 dias, piso):"; $mov | Sort-Object var -Descending | Select-Object -First 5 | ForEach-Object { "  {0} {1}: R$ {2:N2} -> R$ {3:N2} ({4:+0.0;-0.0}%)" -f $_.n,$_.nome,$_.de,$_.para,$_.var }
   Write-Host "[$id] Mais desvalorizadas (15 dias, piso):"; $mov | Sort-Object var | Select-Object -First 5 | ForEach-Object { "  {0} {1}: R$ {2:N2} -> R$ {3:N2} ({4:+0.0;-0.0}%)" -f $_.n,$_.nome,$_.de,$_.para,$_.var }
   Write-Host ""

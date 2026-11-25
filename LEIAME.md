@@ -68,6 +68,7 @@ A LigaPokémon passou a bloquear a leitura automática (tela "Um momento…" do 
 1. Abra o fichário pelo `Abrir Fichario.cmd` (precisa do servidor local).
 2. Clique em **Atualizar preços**. Na primeira vez, arraste o botão **"📥 Enviar preços ao fichário"** para a barra de favoritos do Chrome.
 3. Clique no link do painel para abrir a edição na Liga; com a lista carregada, clique no favorito. Ele envia a lista de preços para o servidor local (`POST /api/importar-precos?set=XXX`), que roda `atualizar_precos.ps1 -Set XXX -Entrada <json>` e acrescenta o ponto de hoje ao histórico. Repita para cada set (CRI, PRE, MEG, 30C).
+   - **Coleção Clássica dos 30 Anos (desde 11/11/2026):** na Liga ela é uma edição separada (`edid=805 ed=30C-C`, 30 cartas). O painel da aba 30 Anos tem um segundo link para ela; o mesmo favorito envia como `set=30C` e o `atualizar_precos.ps1` reconhece a edição (campo `sSigla`) e grava nas chaves internas 358–387 do `historico-precos-30C`. Primeira coleta: 11/11/2026.
 4. **Publicar para o iPhone** (no painel) envia os históricos novos ao GitHub Pages.
 Se o favorito não conseguir falar com o fichário, ele copia os preços para a área de transferência: cole no campo do fim do painel e clique em Gravar.
 
