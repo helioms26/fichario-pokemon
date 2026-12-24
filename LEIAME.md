@@ -73,3 +73,9 @@ A LigaPokémon passou a bloquear a leitura automática (tela "Um momento…" do 
 Se o favorito não conseguir falar com o fichário, ele copia os preços para a área de transferência: cole no campo do fim do painel e clique em Gravar.
 
 **Atalho (desde 07/11/2026):** com a extensão Claude in Chrome ligada (exige "Allow network egress" em Settings > Capabilities), o Claude abre as 5 edições da Liga no seu Chrome, lê a lista de cada uma e roda `atualizar_precos.ps1 -Set X -Entrada data\_entrada-precos-X.json` — sem favorito e sem servidor. Basta pedir "atualiza os preços da Liga".
+
+## Aba Cartas Proibidas (BAN) — 23/12/2026
+- `data/proibidas.js` (`window.SET_BAN`): 12 pares de cartas com arte censurada (original japonesa + versão alterada em inglês) e 2 impressões extras (Jynx No Rarity, Misty's Tears do Leaders' Stadium). Álbum em 2 colunas: original à esquerda, alterada à direita.
+- Campos novos do set, opcionais para qualquer aba: `descricao` (faixa de texto acima do álbum) e `historias` ({n: {motivo, texto}}; aparece no detalhe da carta e como etiqueta no bolso).
+- Preços: `data/historico-precos-BAN.js/.json`, busca por nome na LigaPokémon em 23/12/2026 (não tem edição única; não entra no atualizador automático). Imagens locais em `img/BAN/` (lista em `data/nomes-imagens-BAN.json`).
+- Fontes da lista e das histórias: cardcodex.com, elitefourum.com e comicbook.com (ver cabeçalho do arquivo de dados).

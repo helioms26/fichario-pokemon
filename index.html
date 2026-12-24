@@ -106,6 +106,9 @@
   .page::before{content:"";position:absolute;left:0;top:26px;bottom:26px;width:10px;background:repeating-linear-gradient(to bottom,#0c1022 0 34px,transparent 34px 60px);border-radius:6px 0 0 6px;opacity:.7}
   .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding-left:10px}
   .grid.c2{grid-template-columns:repeat(2,1fr);max-width:760px}
+  .historia{background:rgba(255,216,107,.10);border-left:3px solid #ffd86b;border-radius:6px;padding:10px 12px;margin:0 0 12px;font-size:14px;line-height:1.5}
+  .historia b{display:block;margin-bottom:4px;color:#ffd86b;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .set-intro{max-width:760px;margin:0 auto 12px;padding:10px 12px;border-left:3px solid #ffd86b;background:rgba(255,216,107,.08);color:#f1edd8;border-radius:6px;font-size:14px;line-height:1.5}
   .grid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}   /* fichário 3x3 fiel em qualquer tela (aba Morpeko) */
   .slot.spacer{visibility:hidden}
   .slot{background:var(--pocket);border:1px solid var(--pocket-edge);border-radius:var(--r);padding:8px 8px 10px;box-shadow:inset 0 2px 10px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:6px;position:relative}
@@ -347,7 +350,7 @@
 
   <main>
     <div class="pagebar"><span class="cnt" id="cnt"></span></div>
-    <div class="page"><div class="grid" id="grid"></div></div>
+    <div class="page"><div class="set-intro" id="setIntro" hidden></div><div class="grid" id="grid"></div></div>
     <button id="topo" class="topo" title="Voltar ao topo">↑ Topo</button>
   </main>
 </div>
@@ -368,6 +371,7 @@
 <script src="data/imagens-DEL.js"></script>
 <script src="data/imagens-promos.js"></script>
 <script src="data/morpeko.js"></script>
+<script src="data/proibidas.js"></script>
 <script src="data/lorcana-2-floodborn.js"></script>
 <script src="data/lorcana-10-whispers.js"></script>
 <script src="data/historico-precos-CRI.js"></script>
@@ -376,6 +380,7 @@
 <script src="data/historico-precos-30C.js"></script>
 <script src="data/historico-precos-DEL.js"></script>
 <script src="data/historico-precos-MOR.js"></script>
+<script src="data/historico-precos-BAN.js"></script>
 <!-- Deck Certo: série automática (estimativa), separada da Liga -->
 <script src="data/historico-precos-deckcerto-CRI.js"></script>
 <script src="data/historico-precos-deckcerto-PRE.js"></script>
@@ -385,7 +390,7 @@
 <script src="data/colecao.js"></script>
 <script>
 /* ===================== registro de sets ===================== */
-const SET_IDS = ["CRI","PRE","MEG","30C","DEL","MOR","LO2","LO10"];                       // ordem das abas
+const SET_IDS = ["CRI","PRE","MEG","30C","DEL","MOR","BAN","LO2","LO10"];                       // ordem das abas
 const SETS = {}; for(const id of SET_IDS){ if(window["SET_"+id]) SETS[id]=window["SET_"+id]; }
 const dataLanc = s => { const m=/(\d{2})\/(\d{2})\/(\d{4})/.exec(s.lancamento||""); return m? new Date(+m[3],+m[2]-1,+m[1]) : new Date(2100,0,1); };
 SET_IDS.sort((a,b)=> (SETS[a]&&SETS[b]) ? ((SETS[a].jogo==="lorcana")-(SETS[b].jogo==="lorcana")) || dataLanc(SETS[a])-dataLanc(SETS[b]) : 0);   // Pokémon primeiro, Lorcana no fim   // abas em ordem de lançamento
@@ -696,6 +701,8 @@ function applyFilters(){
 
 /* ===================== UI: álbum ===================== */
 function render(){ filtered=applyFilters(); renderGrid(); renderDash(); }
+const historiaHtml = c => { const h=SET.historias&&SET.historias[c.n]; return h? `<div class="historia"><b>${h.motivo}</b>${h.texto}</div>` : ""; };
+const motivoTag = s => { const h=SET.historias&&SET.historias[s.n]; return h? `<div class="pk">${h.motivo}</div>` : ""; };
 function badge(s){ if(s.promo) return '<span class="rv promo">Promo</span>'; if(s.v==="RV") return '<span class="rv">Reverse foil</span>'; if(s.v==="FO") return '<span class="rv">Foil</span>'; if(s.v==="PB") return '<span class="rv pb">Poké Ball</span>'; if(s.v==="MB") return '<span class="rv mb">Master Ball</span>'; return ""; }
 function precoMax(s){ if(s.v!=="N" && s.v!=="H") return null; const hc = H && H.cartas[pad3(s.n)]; if(!hc||!hc.max) return null; const ds=Object.keys(hc.serie).sort(); const d=ds[ds.length-1]; const v=hc.max[d]; return v==null? null : +v; }
 const pikachu30 = s => (SET.id==="30C" && s.r==="PK" && s.n>=23 && s.n<=52) ? `<div class="pk">★ Pikachu <b>${String(s.n-22).padStart(2,"0")}/30</b></div>` : "";
@@ -711,6 +718,7 @@ function priceLine(s){
 }
 function renderGrid(){
   const g=$("#grid"); g.innerHTML="";
+  { const si=$("#setIntro"); if(si){ si.hidden=!SET.descricao; si.textContent=SET.descricao||""; } }
   $("#cnt").textContent=`${filtered.length} ${filtered.length===1?"espaço":"espaços"}`;
   if(!filtered.length){ g.innerHTML=`<div class="noresult" style="grid-column:1/-1">Nenhuma carta com esses filtros. Limpe a busca ou troque o filtro.</div>`; return; }
   const dividers = sort.value==="num" && !q.value.trim() && !fRar.value && !fStat.value && !pMin.value && !pMax.value;
@@ -735,7 +743,7 @@ function renderGrid(){
       ${badge(s)}
       <div class="img" title="Abrir detalhes"><img loading="lazy" alt="${s.nome} ${s.num}" src="${imgLocal(s)}" data-remote="${imgRemote(s)}"></div>
       <div class="meta"><span class="nm">${s.nome}</span><span class="no">${s.num}</span></div>
-      ${pikachu30(s)}
+      ${pikachu30(s)}${motivoTag(s)}
       ${priceLine(s)}
       <div class="row"><span class="rar" style="color:${RAR[s.r].cor}"><span class="sym">${RAR[s.r].simbolo}</span> ${RAR[s.r].nome}${s.v==="H"&&s.r==="R"?" · holo":""}</span>
         ${qtyHtml(s.key)}</div>`;
@@ -956,6 +964,7 @@ function openPanel(s){
     <div class="body">
       <div><img alt="${c.nome}" src="${imgLocal(c)}" data-remote="${imgRemote(c)}"><div class="links"><a class="lk lk-liga" target="_blank" rel="noopener" href="${ligaUrl(c)}" title="Referência de negociação">Ver na LigaPokémon ↗</a><a class="lk" target="_blank" rel="noopener" href="${cartinhaUrl(c)}">Ver no cartinha.gg</a><button type="button" class="lk lk-print" onclick="imprimirPlaceholder()">🖨️ Imprimir (placeholder do cofre)</button></div></div>
       <div class="facts">
+        ${historiaHtml(c)}
         <div class="price">${c.promo?"sem preço de referência":brl(c.preco)} <small>${c.promo?"promo · fora da fonte de preços":(H?"menor preço na Liga · ":(SET.precosFonte||"preço de referência")+" · ")+SET.precosAtualizadosEm}</small></div>
         ${(()=>{ const hc=H&&H.cartas[pad3(c.n)]; if(!hc||!hc.med) return ""; const ds=Object.keys(hc.med); if(!ds.length) return ""; const d=ds[ds.length-1];
           return `<div style="font-size:13px;color:var(--ink-soft);margin-top:-4px">LigaPokémon em ${fmtD(d)}: <b>menor ${brl(hc.serie[d])}</b> · médio ${brl(hc.med[d])} · maior ${brl(hc.max[d])}</div>`; })()}
@@ -1100,7 +1109,7 @@ function imprimirPlaceholderCom(L){
 }
 
 /* ===================== sincronização GitHub ===================== */
-const APP_VERSION="2026-11-25a";
+const APP_VERSION="2026-12-23a";
 const GH_KEY="fichario_gh", GH_LAST="fichario_gh_last";
 let gh=(()=>{ try{ return JSON.parse(localStorage.getItem(GH_KEY)||"null"); }catch{ return null; } })() || {token:"", repo:"helioms26/fichario-dados", file:"colecao.json"};
 let ghSha=null, ghStatus=(gh.token?"idle":"off"), ghErro="", ghBusy=false, ghTimer=null; window.dirtyGh=false; let ghLastSync=+localStorage.getItem(GH_LAST)||0;
