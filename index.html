@@ -108,6 +108,11 @@
   .grid.c2{grid-template-columns:repeat(2,1fr);max-width:760px}
   .historia{background:rgba(255,216,107,.10);border-left:3px solid #ffd86b;border-radius:6px;padding:10px 12px;margin:0 0 12px;font-size:14px;line-height:1.5}
   .historia b{display:block;margin-bottom:4px;color:#ffd86b;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .vtag{display:flex;align-items:baseline;gap:8px;justify-content:center;flex-wrap:wrap;padding:6px 8px;margin:0 0 8px;border-radius:6px;color:#fff;text-align:center;line-height:1.2}
+  .vtag b{font-size:14px;letter-spacing:.06em}
+  .vtag small{font-size:11px;opacity:.9}
+  .vtag.proibida{background:#c62828}
+  .vtag.alterada{background:#1e5fb3}
   .set-intro{max-width:760px;margin:0 auto 12px;padding:10px 12px;border-left:3px solid #ffd86b;background:rgba(255,216,107,.08);color:#f1edd8;border-radius:6px;font-size:14px;line-height:1.5}
   .grid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}   /* fichário 3x3 fiel em qualquer tela (aba Morpeko) */
   .slot.spacer{visibility:hidden}
@@ -701,7 +706,9 @@ function applyFilters(){
 
 /* ===================== UI: álbum ===================== */
 function render(){ filtered=applyFilters(); renderGrid(); renderDash(); }
-const historiaHtml = c => { const h=SET.historias&&SET.historias[c.n]; return h? `<div class="historia"><b>${h.motivo}</b>${h.texto}</div>` : ""; };
+const historiaHtml = c => { const h=SET.historias&&SET.historias[c.n]; return h? `${versaoTag(c)}<div class="historia"><b>${h.motivo}</b>${h.texto}</div>` : ""; };
+const VERSAO_TXT = {proibida:["🚫 PROIBIDA","arte original japonesa"], alterada:["✏️ ALTERADA","versão que saiu no Ocidente"]};
+const versaoTag = s => { const h=SET.historias&&SET.historias[s.n]; const v=h&&VERSAO_TXT[h.versao]; return v? `<div class="vtag ${h.versao}"><b>${v[0]}</b><small>${v[1]}</small></div>` : ""; };
 const motivoTag = s => { const h=SET.historias&&SET.historias[s.n]; return h? `<div class="pk">${h.motivo}</div>` : ""; };
 function badge(s){ if(s.promo) return '<span class="rv promo">Promo</span>'; if(s.v==="RV") return '<span class="rv">Reverse foil</span>'; if(s.v==="FO") return '<span class="rv">Foil</span>'; if(s.v==="PB") return '<span class="rv pb">Poké Ball</span>'; if(s.v==="MB") return '<span class="rv mb">Master Ball</span>'; return ""; }
 function precoMax(s){ if(s.v!=="N" && s.v!=="H") return null; const hc = H && H.cartas[pad3(s.n)]; if(!hc||!hc.max) return null; const ds=Object.keys(hc.serie).sort(); const d=ds[ds.length-1]; const v=hc.max[d]; return v==null? null : +v; }
@@ -741,6 +748,7 @@ function renderGrid(){
     el.className="slot"+(has?"":" miss");
     el.innerHTML=`
       ${badge(s)}
+      ${versaoTag(s)}
       <div class="img" title="Abrir detalhes"><img loading="lazy" alt="${s.nome} ${s.num}" src="${imgLocal(s)}" data-remote="${imgRemote(s)}"></div>
       <div class="meta"><span class="nm">${s.nome}</span><span class="no">${s.num}</span></div>
       ${pikachu30(s)}${motivoTag(s)}
@@ -1109,7 +1117,7 @@ function imprimirPlaceholderCom(L){
 }
 
 /* ===================== sincronização GitHub ===================== */
-const APP_VERSION="2026-12-23a";
+const APP_VERSION="2026-12-23b";
 const GH_KEY="fichario_gh", GH_LAST="fichario_gh_last";
 let gh=(()=>{ try{ return JSON.parse(localStorage.getItem(GH_KEY)||"null"); }catch{ return null; } })() || {token:"", repo:"helioms26/fichario-dados", file:"colecao.json"};
 let ghSha=null, ghStatus=(gh.token?"idle":"off"), ghErro="", ghBusy=false, ghTimer=null; window.dirtyGh=false; let ghLastSync=+localStorage.getItem(GH_LAST)||0;
